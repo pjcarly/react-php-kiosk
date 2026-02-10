@@ -105,19 +105,26 @@
       context.addCustomMessageListener(NAMESPACE, (event) => {
         console.log("Received custom message:", event.data);
         let url = null;
+        let requestId = null;
 
         if (typeof event.data === "string") {
           url = event.data;
-        } else if (event.data && event.data.url) {
-          url = event.data.url;
+        } else if (event.data) {
+          if (event.data.url) {
+            url = event.data.url;
+          }
+          if (event.data.requestId) {
+            requestId = event.data.requestId;
+          }
         }
 
         if (url) {
           loadUrl(url);
-          context.sendCustomMessage(NAMESPACE, event.senderId, {
-            status: "ok",
-            url: url,
-          });
+          const response = { status: "ok", url: url };
+          if (requestId) {
+            response.requestId = requestId;
+          }
+          context.sendCustomMessage(NAMESPACE, event.senderId, response);
         }
       });
 
