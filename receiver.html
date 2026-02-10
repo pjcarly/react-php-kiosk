@@ -1,0 +1,144 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Kiosk Cast Receiver</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background: #000;
+        font-family: sans-serif;
+      }
+
+      #iframe-container {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        border: 0;
+        z-index: 10;
+      }
+
+      #content-iframe {
+        width: 100%;
+        height: 100%;
+        border: none;
+      }
+
+      #splash {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        color: #fff;
+        background: #222;
+        z-index: 20;
+        transition: opacity 0.5s ease-in-out;
+      }
+
+      .spinner {
+        border: 4px solid rgba(255, 255, 255, 0.1);
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        border-left-color: #09f;
+        animation: spin 1s linear infinite;
+        margin-bottom: 20px;
+      }
+
+      @keyframes spin {
+        0% {
+          transform: rotate(0deg);
+        }
+        100% {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="splash">
+      <div class="spinner"></div>
+      <div>Waiting for content...</div>
+    </div>
+
+    <div id="iframe-container" style="display: none">
+      <iframe
+        id="content-iframe"
+        allow="autoplay; fullscreen"
+        sandbox="allow-scripts allow-same-origin allow-forms allow-presentation"
+      ></iframe>
+    </div>
+
+    <!-- Cast Receiver Framework -->
+    <script src="//www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+    <script>
+      const context = cast.framework.CastReceiverContext.getInstance();
+      const playerManager = context.getPlayerManager();
+      const NAMESPACE = "urn:x-cast:com.kiosk.url";
+
+      const splash = document.getElementById("splash");
+      const iframeContainer = document.getElementById("iframe-container");
+      const iframe = document.getElementById("content-iframe");
+
+      function loadUrl(url) {
+        console.log("Loading URL:", url);
+        iframe.src = url;
+
+        // Show iframe, hide splash
+        iframeContainer.style.display = "block";
+        splash.style.opacity = "0";
+        setTimeout(() => {
+          splash.style.display = "none";
+        }, 500);
+      }
+
+      // 1. Listen for Custom Messages (our primary method)
+      context.addCustomMessageListener(NAMESPACE, (event) => {
+        console.log("Received custom message:", event.data);
+        let url = null;
+
+        if (typeof event.data === "string") {
+          url = event.data;
+        } else if (event.data && event.data.url) {
+          url = event.data.url;
+        }
+
+        if (url) {
+          loadUrl(url);
+          context.sendCustomMessage(NAMESPACE, event.senderId, {
+            status: "ok",
+            url: url,
+          });
+        }
+      });
+
+      // 2. Intercept LOAD messages (legacy/standard method support)
+      playerManager.setMessageInterceptor(
+        cast.framework.messages.MessageType.LOAD,
+        (loadRequestData) => {
+          console.log("Intercepted LOAD request:", loadRequestData);
+          if (loadRequestData.media && loadRequestData.media.contentId) {
+            loadUrl(loadRequestData.media.contentId);
+          }
+          return loadRequestData;
+        },
+      );
+
+      // Start Receiver
+      const options = new cast.framework.CastReceiverOptions();
+      options.disableIdleTimeout = true; // Prevent closing when no media is playing
+      context.start(options);
+
+      console.log("Receiver started. Waiting for messages on", NAMESPACE);
+    </script>
+  </body>
+</html>
